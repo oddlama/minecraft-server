@@ -197,13 +197,13 @@ Two accounts is not enough? Adding additional multiplexers is simple:
 1. Forward or expose a new port. (e.g. 25567)
 2. Add a new config for the multiplexer in `proxy/plugins/vane-velocity/config.toml`:
    ```
-   [auth_multiplex.2]
-   port = 25567
-   allowed_uuids = [] # anyone may use this multiplexer
+   [AuthMultiplex.2]
+   Port = 25567
+   AllowedUuids = [] # anyone may use this multiplexer
    ```
 3. (Repeat for each additional multiplexer you want to add)
 
-To disable this feature altogether, just remove all `auth_multiplex.*` sections from the config.
+To disable this feature altogether, just remove all `AuthMultiplex.*` sections from the config.
 
 ### 🔄 Updating the server
 
