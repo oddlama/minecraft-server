@@ -31,6 +31,7 @@ mkdir -p plugins \
 
 substatus "Downloading plugins"
 download_latest_github_release "oddlama/vane" "vane-velocity-{VERSION}.jar" "plugins/vane-velocity.jar"
+download_latest_github_release "oddlama/vane" "vane-geyser-extension-{VERSION}.jar" "/var/lib/minecraft/deploy/proxy/plugins/Geyser-Velocity/extensions/vane-geyser-extension.jar"
 download_from_json_feed \
   "https://ci.lucko.me/job/spark/lastSuccessfulBuild/api/json" \
   '.artifacts[]
