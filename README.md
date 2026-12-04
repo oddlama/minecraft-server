@@ -28,18 +28,25 @@ It should serve as an example of how to properly(TM) deploy a personal minecraft
 ## 🛠 Installation
 
 The installer requires systemd and a GNU userland, as found on most distributions.
-It needs `jq`, `git`, `tmux`, `rdiff-backup`, `java` (25) and `openssl`. If any of them
+It needs `jq`, `git`, `tmux`, `rdiff-backup`, `java` (25), `openssl` and `caddy`. If any of them
 are missing, it offers to install them on Arch, Debian/Ubuntu, Fedora and openSUSE
 based systems. On other distributions, install them with your package manager beforehand.
 If only Java is missing there, the installer can set up the generic Corretto tarball
 in `/usr/lib/jvm` instead.
 Java is installed from the Amazon Corretto repository as described in the
 [PaperMC Java guide](https://docs.papermc.io/misc/java-install/), except on Arch where
-the official `jre25-openjdk` package is used and set as the default.
+the official `jre25-openjdk` package is used and set as the default. Caddy comes from its own
+repository on Debian/Ubuntu and Fedora, as described in the [Caddy install guide](https://caddyserver.com/docs/install),
+and from the distribution's package on Arch and openSUSE.
 
 On Arch Linux, `rdiff-backup` is only available in the AUR, so the installer builds it
 with an AUR helper (`yay`, `paru`, `pikaur` or `trizen`) as the user who invoked `sudo`.
 If you have none of them, install `rdiff-backup` yourself first.
+
+The server also needs a domain pointing to it, which the installer asks for. At home, with
+a changing IP, use a DDNS name (for example from [No-IP](https://www.noip.com) or
+[Duck DNS](https://www.duckdns.org)) and keep it updated with your router's DDNS feature or the
+provider's client. Bedrock players connect with it, and Caddy uses it to get certificates.
 
 To begin the automatic installation, simply run the provided bootstrap script.
 Afterwards you can continue [configuring your server](#Server-Configuration),
@@ -50,8 +57,8 @@ curl -sL https://github.com/oddlama/minecraft-server/raw/refs/heads/main/install
 # Connect to the console (Press Ctrl+b then d to detach again)
 sudo minecraft-attach server
 # Don't forget to foward or expose TCP ports 25565 (server), 25566 (multiplexer 1),
-# 8100 (online map) and UDP port 19132 (bedrock). The map will be available under http://<your-ip>:8100
-# With a domain, also TCP 80 and 443 (Caddy: certificates, BUSY Bar) and TCP 19132 (Bedrock signaling).
+# 8100 (online map), 80 and 443 (Caddy: certificates, BUSY Bar), 19132 (Bedrock signaling)
+# and UDP port 19132 (bedrock). The map will be available under http://<your-ip>:8100
 ```
 
 You may want to [review](https://github.com/oddlama/minecraft-server/blob/main/installer/bootstrap) the script before executing it.
@@ -66,7 +73,7 @@ In summary, the script will perform the following steps:
 - Check whether all required tools are installed, and offer to install missing ones
 - Create a new `minecraft` user for the server (if not existing)
 - Update the server jars and download all plugins
-- Optionally set up Caddy for a Bedrock domain (see [Bedrock players](#-bedrock-players-geyser))
+- Ask for the server's domain and set up Caddy for it (see [Bedrock players](#-bedrock-players-geyser))
 - Open the required ports if firewalld or ufw is active
 - Install, enable and start the systemd services
 
@@ -154,43 +161,31 @@ If you have an external webserver, BlueMap can be configured to be always availa
 
 ### 📱 Bedrock players (Geyser)
 
-Bedrock players connect through Geyser and Floodgate on the proxy. Forward or expose
-UDP port 19132 (gameplay). If the installer detects firewalld or ufw, it offers to open
-this and the other server ports for you.
-
-By default Geyser registers your server with the external signaling service
-[Warden](https://warden.cloud), which works without further setup, also behind a
-home router with a changing IP. On startup the proxy log shows the address players
-should use:
+Bedrock players connect through Geyser and Floodgate on the proxy, with the server's domain
+on port 19132. Geyser uses its built-in signaling (`bedrock.signaling.mode: builtin` in
+`proxy/plugins/Geyser-Velocity/config.yml`), served over HTTPS by Caddy so players are not asked
+whether to trust the server:
 
 ```
-Registered with the external signaling service. Players can join at https://<name>.wdn.gg
+Bedrock player ──signaling, TCP 19132──▶ Caddy (HTTPS) ──▶ Geyser 127.0.0.1:19133
+               ──gameplay, UDP 19132───────────────────▶ Geyser
 ```
 
-This address stays the same as long as you keep `proxy/plugins/Geyser-Velocity/nethernet/`,
-so include it in your backups. The log also prints a claim link for the Warden panel,
-keep it private since it grants control over your registration.
+The installer sets this up from the domain you enter:
 
-Optionally, you can let players connect with your own domain. Geyser's built-in
-signaling should be served over HTTPS, otherwise players get asked whether to
-trust the server. The default config expects [Caddy](https://caddyserver.com/docs/install)
-in front of it to handle the certificate:
+- `/etc/caddy/Caddyfile` from `contrib/caddy/Caddyfile`, serving `<your domain>:19132` and
+  forwarding it to Geyser on `127.0.0.1:19133`.
+- `bedrock.signaling.advertise-addresses: [<your domain>]`, the address built-in signaling sends
+  to players for the NetherNet connection. With a DDNS name it follows your changing IP.
 
-1. Point a domain at your server and forward TCP 80 (certificates) and TCP 19132 (signaling).
-   **Do not** forward TCP 19133, Geyser only uses it locally.
-2. Copy `contrib/caddy/Caddyfile` to `/etc/caddy/Caddyfile` and replace `play.example.com` with your domain.
-3. Run `systemctl enable --now caddy`.
-
-Players then connect with the domain name on port 19132, not the IP. The installer also lists
-the domain under `bedrock.signaling.advertise-addresses` in `proxy/plugins/Geyser-Velocity/config.yml`,
-the address both built-in signaling and Warden send to players for the NetherNet connection.
-Without a domain the list stays empty, and Geyser finds your public address with STUN.
-If you don't want to use Warden at all, set `bedrock.signaling.mode` to `builtin`.
+Forward TCP 80 (certificates), TCP and UDP 19132. **Do not** forward TCP 19133, Geyser only uses
+it locally. If the installer detects firewalld or ufw, it offers to open these and the other
+server ports for you.
 
 ### 📟 BUSY Bar displays
 
 [BUSY Bar](https://busy.bar) desk displays can show the server live: players online, the world
-clock, bedtime, joins and alerts. It needs the same domain and Caddy as the Bedrock section above.
+clock, bedtime, joins and alerts. It uses the server's domain and Caddy, like the Bedrock section above.
 The proxy serves every Bar for the whole network, so one pairing follows a player across servers:
 
 ```
@@ -199,7 +194,7 @@ BUSY Bar ──HTTPS :443──▶ Caddy ──HTTP 127.0.0.1:9123──▶ vane
                                                         vane-busybar (server)
 ```
 
-When you enter a domain, the installer sets this up:
+The installer sets this up from the server's domain:
 
 - `proxy/plugins/vane-velocity/config.toml` gets `[BusyBar]` with `Bind = "127.0.0.1"`,
   `Tls = "off"` and `PublicUrl = "https://<your domain>"`.
@@ -227,9 +222,6 @@ curl -s -o /dev/null -w "%{http_code}\n" https://<your domain>/events
 | curl gives `502` | The proxy is down, or `[BusyBar]` is not `Tls = "off"` while Caddy forwards plain HTTP. |
 | Bar connects, but no events from a server | Its `ProxyLinkServerName` is not a key under `[servers]`, or its `ProxyLinkSecret` differs from the proxy's `Secret`. |
 | Bar shows `TLS AUTO / NOT SUPPORTED` | The pairing string came from `Tls = "auto"`; the Bar needs the Caddy setup. |
-
-Without a domain, BUSY Bar stays enabled but `PublicUrl` is empty, and `/busybar link` cannot
-hand out pairing strings.
 
 ### 🔢 Account multiplexing
 

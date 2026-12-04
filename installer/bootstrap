@@ -34,7 +34,7 @@ function install_file() {
 ################################################################
 # Ensure that all required tools are installed
 
-REQUIRED_TOOLS=(jq git tmux rdiff-backup java openssl)
+REQUIRED_TOOLS=(jq git tmux rdiff-backup java openssl caddy)
 AUR_HELPERS=(yay paru pikaur trizen)
 
 REQUIRED_JAVA_VERSION=25
@@ -101,6 +101,28 @@ function setup_corretto_repository() {
 			zypper --non-interactive addrepo https://yum.corretto.aws/corretto.repo < "$TTY" \
 				&& zypper --non-interactive --gpg-auto-import-keys refresh < "$TTY" \
 				|| die "Could not add the Corretto repository"
+			;;
+	esac
+}
+
+# Caddy's own repositories, as in https://caddyserver.com/docs/install. Arch and openSUSE package it themselves.
+# $1 = os family
+function setup_caddy_repository() {
+	case "$1" in
+		debian)
+			apt-get update < "$TTY" \
+				&& apt-get install -y debian-keyring debian-archive-keyring apt-transport-https curl gnupg < "$TTY" \
+				|| die "Could not install prerequisites for the Caddy repository"
+			curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg \
+				|| die "Could not import the Caddy key"
+			curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt > /etc/apt/sources.list.d/caddy-stable.list \
+				&& chmod o+r /usr/share/keyrings/caddy-stable-archive-keyring.gpg /etc/apt/sources.list.d/caddy-stable.list \
+				|| die "Could not add the Caddy repository"
+			;;
+		fedora)
+			dnf install -y 'dnf-command(copr)' < "$TTY" \
+				&& dnf copr enable -y @caddy/caddy < "$TTY" \
+				|| die "Could not add the Caddy repository"
 			;;
 	esac
 }
@@ -181,6 +203,7 @@ if [[ ${#missing[@]} -gt 0 ]]; then
 		ask "Install ${packages[*]} using the $family package manager?" \
 			|| die "Please install the missing tools first."
 		[[ "$installs_java" == 1 ]] && setup_corretto_repository "$family"
+		[[ " ${missing[*]} " == *" caddy "* ]] && setup_caddy_repository "$family"
 
 		case "$family" in
 			arch)
@@ -423,58 +446,54 @@ status "Installing service files"
 
 
 ################################################################
-# Optional domain for Bedrock players
+# Server domain
 
-status "Bedrock domain"
-echo "Bedrock players can always join via the address that Geyser registers with"
-echo "Warden (shown in the proxy log). If you have a domain (e.g. a DDNS name) pointing"
-echo "to this server, players can also connect with it. This requires Caddy to obtain"
-echo "a certificate, and TCP ports 80 and 19132 must be exposed to the internet."
-echo "The domain is also used for BUSY Bar displays, served by Caddy on TCP port 443."
+status "Server domain"
+echo "The server needs a domain pointing to it, such as a DDNS name for a home connection"
+echo "with a changing IP. Bedrock players connect with it through Geyser's built-in signaling,"
+echo "and Caddy uses it to get a certificate for that signaling and for BUSY Bar displays."
+echo "TCP ports 80, 443 and 19132 must be exposed to the internet."
 echo
 
 while true; do
 	flush_stdin
-	read -r -p "Domain for Bedrock players (leave empty to skip): " BEDROCK_DOMAIN < "$TTY" \
+	read -r -p "Domain of this server: " DOMAIN < "$TTY" \
 		|| die "Error in read"
-	BEDROCK_DOMAIN="${BEDROCK_DOMAIN,,}"
-	[[ -z "$BEDROCK_DOMAIN" || "$BEDROCK_DOMAIN" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]] && break
-	echo "Invalid domain name '$BEDROCK_DOMAIN'"
+	DOMAIN="${DOMAIN,,}"
+	[[ "$DOMAIN" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]] && break
+	echo "Invalid domain name '$DOMAIN'"
 done
 
 C_HL=$'\e[35m' C_CMD=$'\e[1;32m' C_RESET=$'\e[m'
-bedrock_domain_message=""
-if [[ -n "$BEDROCK_DOMAIN" ]]; then
-	install_caddyfile=1
-	if [[ -e /etc/caddy/Caddyfile ]] && ! grep -q "^$BEDROCK_DOMAIN:19132 {" /etc/caddy/Caddyfile; then
-		echo "/etc/caddy/Caddyfile already exists and will be replaced."
-		ask "Replace /etc/caddy/Caddyfile?" || install_caddyfile=0
-	fi
-	if [[ "$install_caddyfile" == 1 ]]; then
-		mkdir -p /etc/caddy \
-			|| die "Could not create /etc/caddy"
-		install_file <(sed 's|play\.example\.com|'"$BEDROCK_DOMAIN"'|' contrib/caddy/Caddyfile) /etc/caddy/Caddyfile root: 644
-	fi
-	# Built-in and external signaling both send this domain to Bedrock players for the NetherNet connection
-	sed -i 's|^    advertise-addresses: \[\]$|    advertise-addresses: ['"$BEDROCK_DOMAIN"']|' \
-		proxy/plugins/Geyser-Velocity/config.yml \
-		|| die "Could not set advertise-addresses in Geyser's config.yml"
-	# Caddy serves the BUSY Bar stream over HTTPS on this domain
-	sed -i 's|^PublicUrl = ""$|PublicUrl = "https://'"$BEDROCK_DOMAIN"'"|' \
-		proxy/plugins/vane-velocity/config.toml \
-		|| die "Could not configure BUSY Bar in vane-velocity's config.toml"
-	bedrock_domain_message="
-Bedrock players can connect via ${C_HL}${BEDROCK_DOMAIN}${C_RESET} on port ${C_HL}19132${C_RESET}. Make sure that TCP
+domain_message=""
+install_caddyfile=1
+if [[ -e /etc/caddy/Caddyfile ]] && ! grep -q "^$DOMAIN:19132 {" /etc/caddy/Caddyfile; then
+	echo "/etc/caddy/Caddyfile already exists and will be replaced."
+	ask "Replace /etc/caddy/Caddyfile?" || install_caddyfile=0
+fi
+if [[ "$install_caddyfile" == 1 ]]; then
+	mkdir -p /etc/caddy \
+		|| die "Could not create /etc/caddy"
+	install_file <(sed 's|play\.example\.com|'"$DOMAIN"'|' contrib/caddy/Caddyfile) /etc/caddy/Caddyfile root: 644
+fi
+# Built-in signaling sends this domain to Bedrock players for the NetherNet connection
+sed -i 's|^    advertise-addresses: \[\]$|    advertise-addresses: ['"$DOMAIN"']|' \
+	proxy/plugins/Geyser-Velocity/config.yml \
+	|| die "Could not set advertise-addresses in Geyser's config.yml"
+# Caddy serves the BUSY Bar stream over HTTPS on this domain
+sed -i 's|^PublicUrl = ""$|PublicUrl = "https://'"$DOMAIN"'"|' \
+	proxy/plugins/vane-velocity/config.toml \
+	|| die "Could not configure BUSY Bar in vane-velocity's config.toml"
+domain_message="
+Bedrock players connect via ${C_HL}${DOMAIN}${C_RESET} on port ${C_HL}19132${C_RESET}. Make sure that TCP
 ports ${C_HL}80${C_RESET}, ${C_HL}443${C_RESET} (BUSY Bar) and ${C_HL}19132${C_RESET} are exposed to the internet as well.
 "
-fi
 
 
 ################################################################
 # Open ports in the host firewall
 
-FIREWALL_PORTS=(25565/tcp 25566/tcp 8100/tcp 19132/udp)
-[[ -n "$BEDROCK_DOMAIN" ]] && FIREWALL_PORTS+=(80/tcp 443/tcp 19132/tcp)
+FIREWALL_PORTS=(25565/tcp 25566/tcp 8100/tcp 19132/udp 80/tcp 443/tcp 19132/tcp)
 
 if systemctl is-active --quiet firewalld && type firewall-cmd &>/dev/null; then
 	# Use the zone of the interface with the default route, it may differ from the default zone
@@ -502,20 +521,16 @@ elif type ufw &>/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; 
 fi
 
 # Caddy needs the firewall ports to obtain its certificate, so start it afterwards
-if [[ -n "$BEDROCK_DOMAIN" ]]; then
-	if type caddy &>/dev/null; then
-		if ask "Enable and (re)start caddy now?"; then
-			systemctl enable caddy < "$TTY" \
-				&& systemctl restart caddy < "$TTY" \
-				|| die "Error while starting caddy"
-		fi
-	else
-		bedrock_domain_message+="
-Caddy is not installed. Install it (${C_HL}https://caddyserver.com/docs/install${C_RESET}) and run:
+if ask "Enable and (re)start caddy now?"; then
+	systemctl enable caddy < "$TTY" \
+		&& systemctl restart caddy < "$TTY" \
+		|| die "Error while starting caddy"
+else
+	domain_message+="
+Start Caddy once the ports are open, so it can get its certificate:
 
 ${C_CMD}    systemctl enable --now caddy${C_RESET}
 "
-	fi
 fi
 
 
@@ -528,37 +543,10 @@ echo "If you want to adjust any proxy related configuration, you may want to sta
 echo "them manually later.[m"
 echo
 
-# Geyser registers with Warden shortly after the proxy started (signaling mode nxs or hybrid)
-function wait_for_warden_address() {
-	local i address
-	grep -qE '^\s*mode: (nxs|hybrid)\s*$' proxy/plugins/Geyser-Velocity/config.yml || return 0
-	echo "Waiting for Geyser to register with Warden ..." >&2
-	for (( i = 0; i < 90; ++i )); do
-		# The provider state persists across restarts, the log line only appears on startup
-		address=$(jq -r '.registration.publicAddress // empty' proxy/plugins/Geyser-Velocity/nethernet/provider-state/provider-state.json 2>/dev/null)
-		[[ -n "$address" ]] \
-			|| address=$(grep -oP 'Players can join at https://\K[^\s()]+' proxy/logs/latest.log 2>/dev/null | tail -n1)
-		address="${address#*://}"
-		address="${address%%/*}"
-		[[ -n "$address" ]] && { echo "${address%.}"; return 0; }
-		sleep 1
-	done
-	echo "Geyser did not register with Warden yet, check the proxy log later." >&2
-}
-
 postponed_service_message=""
-warden_message=""
 if ask "Enable and start system services now?"; then
 	systemctl enable --now minecraft-server minecraft-proxy < "$TTY" \
 		|| die "Error while enabling services"
-	warden_address=$(wait_for_warden_address)
-	if [[ -n "$warden_address" ]]; then
-		warden_message="
-Bedrock players can connect via ${C_HL}${warden_address}${C_RESET}. This address stays the same as
-long as you keep proxy/plugins/Geyser-Velocity/nethernet/. The proxy log also contains
-a link to claim it in the Warden panel, keep that link private.
-"
-	fi
 else
 	postponed_service_message="
 You have postponed enabling the system services. Make sure to execute the
@@ -584,7 +572,7 @@ Please make sure that TCP port [35m25565[m (server), [35m25566[m (multiplex 
 (bluemap webserver) and UDP port [35m19132[m (bedrock) are exposed to the internet via
 a port-foward or similar mechanism. If you want to change your server configuration,
 please do so now.
-$warden_message$bedrock_domain_message$postponed_service_message
+$domain_message$postponed_service_message
 For more information, visit [35mhttps://github.com/oddlama/minecraft-server[m
 [1m================================================================================[m
 EOF
