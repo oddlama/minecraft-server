@@ -33,7 +33,7 @@ mkdir -p plugins/optional \
 # - download_from_modrinth (mod ID/name) (platform) (output file) [minecraft version]
 
 substatus "Downloading plugins"
-for module in admin bedtime core enchantments permissions portals regions trifles; do
+for module in admin bedtime busybar core enchantments permissions portals regions trifles; do
 	download_latest_github_release "oddlama/vane" "vane-$module-{VERSION}.jar" "plugins/vane-$module.jar"
 done
 

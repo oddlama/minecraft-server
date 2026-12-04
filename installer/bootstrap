@@ -342,6 +342,14 @@ install_file <(echo -n "$VELOCITYSECRET") proxy/forwarding.secret minecraft: 600
 sed -i 's|{{VELOCITYSECRET}}|'"$VELOCITYSECRET"'|' server/config/paper-global.yml \
 	|| die "Could not insert velocity secret in paper-global.yml"
 
+# The server reports BUSY Bar events to the proxy, both sides prove they know this secret
+BUSYBARSECRET=$(openssl rand -hex 32) \
+	|| die "Could not generate BUSY Bar link secret"
+for f in proxy/plugins/vane-velocity/config.toml server/plugins/vane-busybar/config.yml; do
+	sed -i 's|{{BUSYBARSECRET}}|'"$BUSYBARSECRET"'|' "$f" \
+		|| die "Could not insert BUSY Bar link secret in $f"
+done
+
 # Floodgate on the proxy and the server must share the same AES key
 FLOODGATEKEY=$(mktemp) \
 	|| die "Could not create temporary file for floodgate key"
@@ -422,6 +430,7 @@ echo "Bedrock players can always join via the address that Geyser registers with
 echo "Warden (shown in the proxy log). If you have a domain (e.g. a DDNS name) pointing"
 echo "to this server, players can also connect with it. This requires Caddy to obtain"
 echo "a certificate, and TCP ports 80 and 19132 must be exposed to the internet."
+echo "The domain is also used for BUSY Bar displays, served by Caddy on TCP port 443."
 echo
 
 while true; do
@@ -446,9 +455,13 @@ if [[ -n "$BEDROCK_DOMAIN" ]]; then
 			|| die "Could not create /etc/caddy"
 		install_file <(sed 's|play\.example\.com|'"$BEDROCK_DOMAIN"'|' contrib/caddy/Caddyfile) /etc/caddy/Caddyfile root: 644
 	fi
+	# Caddy serves the BUSY Bar stream over HTTPS on this domain
+	sed -i 's|^PublicUrl = ""$|PublicUrl = "https://'"$BEDROCK_DOMAIN"'"|' \
+		proxy/plugins/vane-velocity/config.toml \
+		|| die "Could not configure BUSY Bar in vane-velocity's config.toml"
 	bedrock_domain_message="
 Bedrock players can connect via ${C_HL}${BEDROCK_DOMAIN}${C_RESET} on port ${C_HL}19132${C_RESET}. Make sure that TCP
-ports ${C_HL}80${C_RESET} and ${C_HL}19132${C_RESET} are exposed to the internet as well.
+ports ${C_HL}80${C_RESET}, ${C_HL}443${C_RESET} (BUSY Bar) and ${C_HL}19132${C_RESET} are exposed to the internet as well.
 "
 fi
 
@@ -457,7 +470,7 @@ fi
 # Open ports in the host firewall
 
 FIREWALL_PORTS=(25565/tcp 25566/tcp 8100/tcp 19132/udp)
-[[ -n "$BEDROCK_DOMAIN" ]] && FIREWALL_PORTS+=(80/tcp 19132/tcp)
+[[ -n "$BEDROCK_DOMAIN" ]] && FIREWALL_PORTS+=(80/tcp 443/tcp 19132/tcp)
 
 if systemctl is-active --quiet firewalld && type firewall-cmd &>/dev/null; then
 	# Use the zone of the interface with the default route, it may differ from the default zone

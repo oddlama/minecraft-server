@@ -184,6 +184,15 @@ to use Warden at all, set `bedrock.signaling.mode` to `builtin` in
 `proxy/plugins/Geyser-Velocity/config.yml`. Behind a home router you then also have
 to list your public IP under `bedrock.signaling.builtin.advertise-addresses`.
 
+The same domain serves [BUSY Bar](https://busy.bar) desk displays: vane-velocity's `[BusyBar]`
+stream listens locally as plain HTTP (`Tls = "off"`), and Caddy serves it on TCP 443 with the
+domain's certificate, so also forward TCP 443. The installer sets `PublicUrl` to
+`https://<your domain>`. Players run `/busybar link` and paste the pairing string into their
+bridge. The server reports its events to the proxy through a local link
+(`proxy/plugins/vane-velocity/config.toml` `[BusyBar.Link]`, `server/plugins/vane-busybar/config.yml`)
+whose secret the installer generates. BUSY Bar needs the domain and Caddy; without them,
+`/busybar link` cannot hand out pairing strings.
+
 ### 🔢 Account multiplexing
 
 A multiplexer is an additional port for your server. When someone connects

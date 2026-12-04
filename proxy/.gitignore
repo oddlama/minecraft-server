@@ -3,3 +3,5 @@
 /locations.yml
 plugins/floodgate/key.pem
 plugins/Geyser-Velocity/nethernet/
+plugins/vane-velocity/busybar.json
+plugins/vane-velocity/tls-auto.*
