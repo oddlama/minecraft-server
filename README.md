@@ -19,6 +19,7 @@ It should serve as an example of how to properly(TM) deploy a personal minecraft
 - 💾 Creates proper incremental world backups after each server stop
 - 🖥️ Background console access via tmux (also remotely via ssh)
 - 🔢 Account multiplexing allows a single account to have two or more player characters
+- 📱 Bedrock Edition players join too, through [Geyser](https://geysermc.org) and Floodgate, no Java account needed
 - 🗺️ Awesome 3D online map using [BlueMap](https://bluemap.bluecolored.de/)
 - 📟 Live server status on [BUSY Bar](https://busy.app) desk displays, served over HTTPS by Caddy
 - 🔋 Single-command scripts to update server and plugins
@@ -182,6 +183,35 @@ The installer sets this up from the domain you enter:
 Forward TCP 80 (certificates), TCP and UDP 19132. **Do not** forward TCP 19133, Geyser only uses
 it locally. If the installer detects firewalld or ufw, it offers to open these and the other
 server ports for you.
+
+#### Joining from Bedrock
+
+In Minecraft Bedrock Edition, open **Play → Servers → Add Server** and enter your domain as the
+server address and `19132` as the port. Bedrock players need no Java Edition account.
+
+#### Floodgate
+
+[Floodgate](https://geysermc.org/wiki/floodgate/) lets Bedrock players join with their Xbox
+account. It runs on both the proxy and the server, and the two must share one key: the installer
+generates it and installs it as `proxy/plugins/floodgate/key.pem` and
+`server/plugins/floodgate/key.pem`. Keep the two copies identical, and keep them private.
+
+Bedrock players get a `.` in front of their name (`.Steve`), so they never collide with a Java
+player of the same name. Use that name for whitelists, `op` and `perm`, for example
+`perm add .Steve user`. Set `username-prefix` in `proxy/plugins/floodgate/config.yml` to change it.
+
+A Bedrock player who also owns Java Edition can link the two accounts with Geyser's
+[global linking](https://geysermc.org/wiki/floodgate/linking/) and then play as their Java
+character from either game.
+
+#### Vane on Bedrock
+
+`proxy/update.sh` also installs vane's Geyser extension as
+`proxy/plugins/Geyser-Velocity/extensions/vane-geyser-extension.jar`. Bedrock clients cannot read
+vane's Java resource pack, so it shows vane's custom items to Bedrock players, and it offers vane's
+commands as menus behind a single `/menu` command, since typing commands is awkward on touch
+devices. Geyser, Floodgate and the extension are updated with the rest of the plugins
+(see [Updating the server](#-updating-the-server)).
 
 ### 📟 BUSY Bar displays
 
