@@ -451,7 +451,7 @@ status "Installing service files"
 status "Server domain"
 echo "The server needs a domain pointing to it, such as a DDNS name for a home connection"
 echo "with a changing IP. Bedrock players connect with it through Geyser's built-in signaling,"
-echo "and Caddy uses it to get a certificate for that signaling and for BUSY Bar displays."
+echo "and Caddy uses it to get a certificate for that signaling, the online map and BUSY Bar displays."
 echo "TCP ports 80, 443 and 19132 must be exposed to the internet."
 echo
 
@@ -493,7 +493,7 @@ ports ${C_HL}80${C_RESET}, ${C_HL}443${C_RESET} (BUSY Bar) and ${C_HL}19132${C_R
 ################################################################
 # Open ports in the host firewall
 
-FIREWALL_PORTS=(25565/tcp 25566/tcp 8100/tcp 19132/udp 80/tcp 443/tcp 19132/tcp)
+FIREWALL_PORTS=(25565/tcp 25566/tcp 19132/udp 80/tcp 443/tcp 19132/tcp)
 
 if systemctl is-active --quiet firewalld && type firewall-cmd &>/dev/null; then
 	# Use the zone of the interface with the default route, it may differ from the default zone
@@ -568,10 +568,10 @@ The server and proxy have been installed successfully! The PaperMC minecraft
 server will be started when a player connects via the proxy. Be aware that the
 first start may take a while due to world generation.
 
-Please make sure that TCP port [35m25565[m (server), [35m25566[m (multiplex 1), [35m8100[m
-(bluemap webserver) and UDP port [35m19132[m (bedrock) are exposed to the internet via
-a port-foward or similar mechanism. If you want to change your server configuration,
-please do so now.
+Please make sure that TCP port [35m25565[m (server), [35m25566[m (multiplex 1) and UDP port
+[35m19132[m (bedrock) are exposed to the internet via a port-foward or similar mechanism.
+The online map is available under [35mhttps://$DOMAIN/map/[m while the server runs.
+If you want to change your server configuration, please do so now.
 $domain_message$postponed_service_message
 For more information, visit [35mhttps://github.com/oddlama/minecraft-server[m
 [1m================================================================================[m

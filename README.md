@@ -57,8 +57,8 @@ curl -sL https://github.com/oddlama/minecraft-server/raw/refs/heads/main/install
 # Connect to the console (Press Ctrl+b then d to detach again)
 sudo minecraft-attach server
 # Don't forget to foward or expose TCP ports 25565 (server), 25566 (multiplexer 1),
-# 8100 (online map), 80 and 443 (Caddy: certificates, BUSY Bar), 19132 (Bedrock signaling)
-# and UDP port 19132 (bedrock). The map will be available under http://<your-ip>:8100
+# 80 and 443 (Caddy: certificates, online map, BUSY Bar), 19132 (Bedrock signaling)
+# and UDP port 19132 (bedrock). The map will be available under https://<your-domain>/map/
 ```
 
 You may want to [review](https://github.com/oddlama/minecraft-server/blob/main/installer/bootstrap) the script before executing it.
@@ -153,9 +153,10 @@ to leave the console. This will put it in the background again.
 ### 🗺️ 3D Online map (BlueMap)
 
 The awesome 3D online map comes fully preconfigured. All you need to
-do is open `http://<your-server-address>:8100` in your favourite browser,
-when your server is online. Replace your-server-address with the IP or domain name
-you use to connect in minecraft.
+do is open `https://<your-domain>/map/` in your favourite browser,
+when your server is online. Caddy serves it over HTTPS with your domain's certificate:
+BlueMap's own webserver only listens on `127.0.0.1:8100`
+(`server/plugins/BlueMap/webserver.conf`), so port 8100 does not need to be forwarded.
 
 If you have an external webserver, BlueMap can be configured to be always available.
 

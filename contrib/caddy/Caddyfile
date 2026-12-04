@@ -1,4 +1,4 @@
-# HTTPS for Geyser's built-in NetherNet signaling and the BUSY Bar stream.
+# HTTPS for Geyser's built-in NetherNet signaling, the BlueMap web map and the BUSY Bar stream.
 # Replace play.example.com with your domain, then copy this file to /etc/caddy/Caddyfile.
 # See https://geysermc.org/wiki/geyser/nethernet-https/
 {
@@ -12,12 +12,24 @@ play.example.com:19132 {
 	reverse_proxy 127.0.0.1:19133
 }
 
-# BUSY Bar stream served by vane-velocity. In proxy/plugins/vane-velocity/config.toml set
-# [BusyBar] Enabled = true, Bind = "127.0.0.1", Port = 9123, Tls = "off" and
-# PublicUrl = "https://play.example.com". Needs TCP 443 exposed to the internet.
 play.example.com {
-	reverse_proxy 127.0.0.1:9123 {
-		# Server-sent events: pass each event through at once
-		flush_interval -1
+	# BlueMap's web map on https://play.example.com/map/, served by the Paper server while it runs.
+	# server/plugins/BlueMap/webserver.conf binds it to 127.0.0.1:8100.
+	redir /map /map/
+	handle_path /map/* {
+		reverse_proxy 127.0.0.1:8100 {
+			# BlueMap pushes tile and marker updates as server-sent events
+			flush_interval -1
+		}
+	}
+
+	# BUSY Bar stream served by vane-velocity. In proxy/plugins/vane-velocity/config.toml set
+	# [BusyBar] Enabled = true, Bind = "127.0.0.1", Port = 9123, Tls = "off" and
+	# PublicUrl = "https://play.example.com".
+	handle {
+		reverse_proxy 127.0.0.1:9123 {
+			# Server-sent events: pass each event through at once
+			flush_interval -1
+		}
 	}
 }
