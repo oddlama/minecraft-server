@@ -455,6 +455,10 @@ if [[ -n "$BEDROCK_DOMAIN" ]]; then
 			|| die "Could not create /etc/caddy"
 		install_file <(sed 's|play\.example\.com|'"$BEDROCK_DOMAIN"'|' contrib/caddy/Caddyfile) /etc/caddy/Caddyfile root: 644
 	fi
+	# Built-in and external signaling both send this domain to Bedrock players for the NetherNet connection
+	sed -i 's|^    advertise-addresses: \[\]$|    advertise-addresses: ['"$BEDROCK_DOMAIN"']|' \
+		proxy/plugins/Geyser-Velocity/config.yml \
+		|| die "Could not set advertise-addresses in Geyser's config.yml"
 	# Caddy serves the BUSY Bar stream over HTTPS on this domain
 	sed -i 's|^PublicUrl = ""$|PublicUrl = "https://'"$BEDROCK_DOMAIN"'"|' \
 		proxy/plugins/vane-velocity/config.toml \

@@ -181,10 +181,11 @@ in front of it to handle the certificate:
 2. Copy `contrib/caddy/Caddyfile` to `/etc/caddy/Caddyfile` and replace `play.example.com` with your domain.
 3. Run `systemctl enable --now caddy`.
 
-Players then connect with the domain name on port 19132, not the IP. If you don't want
-to use Warden at all, set `bedrock.signaling.mode` to `builtin` in
-`proxy/plugins/Geyser-Velocity/config.yml`. Behind a home router you then also have
-to list your public IP under `bedrock.signaling.builtin.advertise-addresses`.
+Players then connect with the domain name on port 19132, not the IP. The installer also lists
+the domain under `bedrock.signaling.advertise-addresses` in `proxy/plugins/Geyser-Velocity/config.yml`,
+the address both built-in signaling and Warden send to players for the NetherNet connection.
+Without a domain the list stays empty, and Geyser finds your public address with STUN.
+If you don't want to use Warden at all, set `bedrock.signaling.mode` to `builtin`.
 
 ### 📟 BUSY Bar displays
 
