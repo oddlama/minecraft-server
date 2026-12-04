@@ -20,6 +20,7 @@ It should serve as an example of how to properly(TM) deploy a personal minecraft
 - 🖥️ Background console access via tmux (also remotely via ssh)
 - 🔢 Account multiplexing allows a single account to have two or more player characters
 - 🗺️ Awesome 3D online map using [BlueMap](https://bluemap.bluecolored.de/)
+- 📟 Live server status on [BUSY Bar](https://busy.app) desk displays, served over HTTPS by Caddy
 - 🔋 Single-command scripts to update server and plugins
 - 🐙 Ready for configuration file tracking via git
 - <img width="auto" height="20px" src="https://github.com/oddlama/vane/blob/main/docs/vane.png"> Includes vanilla enhancements by [vane](https://github.com/oddlama/vane)
@@ -50,6 +51,7 @@ curl -sL https://github.com/oddlama/minecraft-server/raw/refs/heads/main/install
 sudo minecraft-attach server
 # Don't forget to foward or expose TCP ports 25565 (server), 25566 (multiplexer 1),
 # 8100 (online map) and UDP port 19132 (bedrock). The map will be available under http://<your-ip>:8100
+# With a domain, also TCP 80 and 443 (Caddy: certificates, BUSY Bar) and TCP 19132 (Bedrock signaling).
 ```
 
 You may want to [review](https://github.com/oddlama/minecraft-server/blob/main/installer/bootstrap) the script before executing it.
@@ -184,14 +186,49 @@ to use Warden at all, set `bedrock.signaling.mode` to `builtin` in
 `proxy/plugins/Geyser-Velocity/config.yml`. Behind a home router you then also have
 to list your public IP under `bedrock.signaling.builtin.advertise-addresses`.
 
-The same domain serves [BUSY Bar](https://busy.bar) desk displays: vane-velocity's `[BusyBar]`
-stream listens locally as plain HTTP (`Tls = "off"`), and Caddy serves it on TCP 443 with the
-domain's certificate, so also forward TCP 443. The installer sets `PublicUrl` to
-`https://<your domain>`. Players run `/busybar link` and paste the pairing string into their
-bridge. The server reports its events to the proxy through a local link
-(`proxy/plugins/vane-velocity/config.toml` `[BusyBar.Link]`, `server/plugins/vane-busybar/config.yml`)
-whose secret the installer generates. BUSY Bar needs the domain and Caddy; without them,
-`/busybar link` cannot hand out pairing strings.
+### 📟 BUSY Bar displays
+
+[BUSY Bar](https://busy.bar) desk displays can show the server live: players online, the world
+clock, bedtime, joins and alerts. It needs the same domain and Caddy as the Bedrock section above.
+The proxy serves every Bar for the whole network, so one pairing follows a player across servers:
+
+```
+BUSY Bar ──HTTPS :443──▶ Caddy ──HTTP 127.0.0.1:9123──▶ vane-velocity (proxy)
+                                                          ▲ events, 127.0.0.1:9124
+                                                        vane-busybar (server)
+```
+
+When you enter a domain, the installer sets this up:
+
+- `proxy/plugins/vane-velocity/config.toml` gets `[BusyBar]` with `Bind = "127.0.0.1"`,
+  `Tls = "off"` and `PublicUrl = "https://<your domain>"`.
+- `/etc/caddy/Caddyfile` serves `<your domain>` on TCP 443 and forwards it to `127.0.0.1:9123`.
+- `server/plugins/vane-busybar/config.yml` reports to the proxy's `[BusyBar.Link]` on
+  `127.0.0.1:9124`, with a secret the installer generates for both sides.
+
+Forward TCP 443 on your router. Players then run `/busybar link` in game and paste the whole line
+it shows into their bridge or the Bar app. It looks like `<token>@<your domain>`. Treat it like a
+password; a new `/busybar link` replaces it.
+
+To add another server to the network, give its `plugins/vane-busybar/config.yml` the same
+`ProxyLinkAddress` and `ProxyLinkSecret`, and set `ProxyLinkServerName` to its key under
+`[servers]` in `proxy/velocity.toml`. The proxy refuses a link under any other name.
+
+Check it from any machine; `401` means Caddy and the proxy answer:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" https://<your domain>/events
+```
+
+| Problem | Cause |
+| --- | --- |
+| Bar shows `NO SERVER`, curl gives `401` | `PublicUrl` lacks `https://`, so the pairing string points at `http://<domain>:9123`; fix it, restart the proxy, link again. Or the home router cannot reach its own public IP from inside: test the URL above from a phone on the Bar's Wi-Fi. |
+| curl gives `502` | The proxy is down, or `[BusyBar]` is not `Tls = "off"` while Caddy forwards plain HTTP. |
+| Bar connects, but no events from a server | Its `ProxyLinkServerName` is not a key under `[servers]`, or its `ProxyLinkSecret` differs from the proxy's `Secret`. |
+| Bar shows `TLS AUTO / NOT SUPPORTED` | The pairing string came from `Tls = "auto"`; the Bar needs the Caddy setup. |
+
+Without a domain, BUSY Bar stays enabled but `PublicUrl` is empty, and `/busybar link` cannot
+hand out pairing strings.
 
 ### 🔢 Account multiplexing
 
